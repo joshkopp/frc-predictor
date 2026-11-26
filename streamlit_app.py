@@ -18,7 +18,7 @@ ui = importlib.reload(ui)
 
 ROOT = pathlib.Path(__file__).parent
 
-st.set_page_config(page_title="FRC 2026 Toolkit · Josh Koppanalil", page_icon="🤖", layout="wide",
+st.set_page_config(page_title="FRC 2026 Toolkit · Josh Koppanalil", page_icon=str(ROOT / "assets" / "jk.png"), layout="wide",
                    initial_sidebar_state="collapsed")
 # CSS goes through st.markdown: st.html silently drops a stylesheet this large.
 st.markdown(f"<style>{(ROOT / 'assets' / 'style.css').read_text()}</style>", unsafe_allow_html=True)

@@ -1,6 +1,7 @@
 """Match Predictor page: a leakage-safe ML demo. Loaded by streamlit_app.py (the router)."""
 import json
 import pathlib
+import random
 from collections import deque
 
 import pandas as pd
@@ -60,18 +61,59 @@ st.html(ui.kpis(stats, meta))
 # ===================================================================== predictor
 st.html(ui.section("Try it", "Predict a match",
                    "Enter six team numbers. The model only uses what was known about each team <b>before</b> the match."))
+KEYS = [f"r{i}" for i in range(3)] + [f"b{i}" for i in range(3)]
+# rated teams with a real track record: the pool for random matchups
+POOL = [int(k[3:]) for k, s in sorted(states.items(), key=lambda kv: -kv[1].rating) if s.n >= 15][:160]
+
+
+def _parse(v):
+    try:
+        ts = [int(x) for x in str(v).split(",")]
+        return ts if len(ts) == 3 and all(0 < x < 100000 for x in ts) else None
+    except ValueError:
+        return None
+
+
+# first visit: fill the stations from a shared link (?red=..&blue=..) or the default matchup
+shared = False
+if "r0" not in st.session_state:
+    qr, qb = _parse(st.query_params.get("red", "")), _parse(st.query_params.get("blue", ""))
+    shared = bool(qr and qb)
+    for k, v in zip(KEYS, (qr + qb) if shared else (254, 1678, 971, 118, 148, 111)):
+        st.session_state[k] = v
+    if st.query_params.get("playoff") == "1":
+        st.session_state["playoff"] = True
+
+
+def _random():
+    for k, v in zip(KEYS, random.sample(POOL, 6)):
+        st.session_state[k] = v
+    st.session_state["_auto"] = True
+
+
+def _swap():
+    for i in range(3):
+        st.session_state[f"r{i}"], st.session_state[f"b{i}"] = st.session_state[f"b{i}"], st.session_state[f"r{i}"]
+    st.session_state["_auto"] = "res" in st.session_state and "p" in st.session_state["res"]
+
+
 with st.container(key="teams"):
     c1, c2 = st.columns(2, gap="medium")
     with c1:
         st.html(ui.alliance_head("Red"))
-        red = [st.number_input(f"Red {i + 1}", 1, 99999, v, key=f"r{i}") for i, v in enumerate((254, 1678, 971))]
+        red = [st.number_input(f"Station {i + 1}", 1, 99999, key=f"r{i}") for i in range(3)]
     with c2:
         st.html(ui.alliance_head("Blue"))
-        blue = [st.number_input(f"Blue {i + 1}", 1, 99999, v, key=f"b{i}") for i, v in enumerate((118, 148, 111))]
+        blue = [st.number_input(f"Station {i + 1}", 1, 99999, key=f"b{i}") for i in range(3)]
 with st.container(horizontal=True, vertical_alignment="center", key="go"):
     go = st.button("Predict the match", type="primary", icon=":material/bolt:")
-    playoff = st.toggle("Playoff match")
+    with st.container(key="rand", width="content"):
+        st.button("Random matchup", icon=":material/casino:", on_click=_random, help="Six random teams from the top-rated pool")
+    with st.container(key="swap", width="content"):
+        st.button("Swap sides", icon=":material/swap_horiz:", on_click=_swap)
+    playoff = st.toggle("Playoff match", key="playoff")
 
+go = go or shared or st.session_state.pop("_auto", False)
 if go:
     all6 = [int(x) for x in red + blue]
     if len(set(all6)) != 6:
@@ -98,6 +140,9 @@ if go:
                 note = (f'In testing, when the model was <b>{b["lo"] * 100:.0f}-{b["hi"] * 100:.0f}% sure</b>, it picked the right winner '
                         f'<b>{b["acc"] * 100:.1f}%</b> of the time ({b["n"]:,} matches).')
         st.session_state["res"] = {"p": p_red, "gap": gap, "rows": rows, "drivers": drivers, "note": note, "unknown": unknown}
+        # make the matchup shareable: the URL now reopens this exact prediction
+        st.query_params.from_dict({"red": ",".join(str(int(x)) for x in red), "blue": ",".join(str(int(x)) for x in blue),
+                                   **({"playoff": "1"} if playoff else {})})
 
 res = st.session_state.get("res")
 if res:
@@ -105,6 +150,15 @@ if res:
         st.error(res["error"])
     else:
         st.html(ui.result(res["p"], res["gap"], meta["score_diff_resid_std"], res["rows"], res["drivers"], res["note"], res["unknown"]))
+        try:
+            base = st.context.url.split("?")[0]
+        except Exception:
+            base = "https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/"
+        qs = "&".join(f"{k}={v}" for k, v in st.query_params.to_dict().items())
+        if qs:
+            with st.container(key="share"):
+                st.html('<div class="jk"><div class="jk-eyebrow">Share this matchup</div></div>')
+                st.code(f"{base.rstrip('/')}/?{qs}", language=None)
 
 # ===================================================================== proof: how good
 t = M["xgboost"]["test"]
