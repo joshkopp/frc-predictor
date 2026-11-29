@@ -96,6 +96,8 @@ def hero(stats, meta):
         '<div class="jk-led jk-glass jk-in" style="--d:.35">'
         f'<div class="jk-ledv">{count(int(whole))}<small>.{dec}%</small></div>'
         '<div class="jk-ledl">Winner accuracy · unseen matches</div>' + segments(acc) + bars +
+        f'<div class="jk-ledl" style="margin-top:10px;text-transform:none;letter-spacing:0">Picks the winner about as often as the baseline, but its percentages are '
+        f'more honest: log loss {m["xgboost"]["test"]["log_loss"]:.2f} vs {m["baseline_rating_logit"]["test"]["log_loss"]:.2f} (lower is better).</div>' +
         '</div></div></section></div>')
 
 

@@ -79,6 +79,8 @@ shared = False
 if "r0" not in st.session_state:
     qr, qb = _parse(st.query_params.get("red", "")), _parse(st.query_params.get("blue", ""))
     shared = bool(qr and qb)
+    if (st.query_params.get("red") or st.query_params.get("blue")) and not shared:
+        st.session_state["_badlink"] = True
     for k, v in zip(KEYS, (qr + qb) if shared else (254, 1678, 971, 118, 148, 111)):
         st.session_state[k] = v
     if st.query_params.get("playoff") == "1":
@@ -96,6 +98,9 @@ def _swap():
         st.session_state[f"r{i}"], st.session_state[f"b{i}"] = st.session_state[f"b{i}"], st.session_state[f"r{i}"]
     st.session_state["_auto"] = "res" in st.session_state and "p" in st.session_state["res"]
 
+
+if st.session_state.pop("_badlink", False):
+    st.warning("That shared link didn't have three valid team numbers for each alliance, so the default matchup is shown instead.")
 
 with st.container(key="teams"):
     c1, c2 = st.columns(2, gap="medium")
