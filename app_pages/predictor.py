@@ -56,11 +56,10 @@ def predict(red, blue, playoff, pool):
 
 # ===================================================================== top of page
 st.html(ui.hero(stats, meta))
-st.html(ui.kpis(stats, meta))
 
 # ===================================================================== predictor
-st.html(ui.section("Try it", "Predict a *match*",
-                   "Enter six team numbers. The model only uses what was known about each team <b>before</b> the match."))
+st.html(ui.section("Try it", "Predict a match",
+                   "Type six team numbers. The model only uses what was known about each team <b>before</b> the match, and it updates as you edit."))
 KEYS = [f"r{i}" for i in range(3)] + [f"b{i}" for i in range(3)]
 # rated teams with a real track record: the pool for random matchups
 POOL = [int(k[3:]) for k, s in sorted(states.items(), key=lambda kv: -kv[1].rating) if s.n >= 15][:160]
@@ -179,25 +178,26 @@ if res:
         qs = "&".join(f"{k}={v}" for k, v in st.query_params.to_dict().items())
         if qs:
             with st.container(key="share"):
-                st.html('<div class="jk"><div class="jk-eyebrow">Share this matchup</div></div>')
+                st.html('<div class="jk"><div class="jk-lbl">Share this matchup</div></div>')
                 st.code(f"{base.rstrip('/')}/?{qs}", language=None)
     older = [h for h in st.session_state.get("hist", []) if h["key"] != cur]
     if older:
-        st.html('<div class="jk jk-histh"><div class="jk-eyebrow">Recent forecasts · click to reopen</div></div>')
+        st.html('<div class="jk jk-histh"><div class="jk-lbl">Recent forecasts (click to reopen)</div></div>')
         with st.container(horizontal=True, key="hist"):
             for i, h in enumerate(older):
                 (r_, b_, po) = h["key"]
-                fav = f"R {h['p'] * 100:.0f}%" if h["p"] >= .5 else f"B {(1 - h['p']) * 100:.0f}%"
+                fav = f"Red {h['p'] * 100:.0f}%" if h["p"] >= .5 else f"Blue {(1 - h['p']) * 100:.0f}%"
                 st.button(f"{' '.join(map(str, r_))}  vs  {' '.join(map(str, b_))}  ·  {fav}{'  · playoff' if po else ''}",
                           key=f"h{i}", on_click=_load, args=(r_, b_, po))
 
 # ===================================================================== proof: how good
 t = M["xgboost"]["test"]
-st.html(ui.section("Proof", "How good is it, *really*?",
+st.html(ui.section("Proof", "How good is it, really?",
                    f"Every number here comes from the <b>latest {stats['n_test_matches']:,} official matches</b>, which the model never saw while "
                    "learning or while choosing its settings. Accuracy is how often it picks the winner; log loss and Brier score judge the quality of the probabilities (lower is better)."))
+st.html(ui.facts(stats, meta))
 order = [("Coin flip (reference)", None), ("Rating-gap baseline", "baseline_rating_logit"), ("Logistic regression", "logistic_all_features"),
-         ("XGBoost", "xgboost"), ("LightGBM", "lightgbm")]
+         ("XGBoost (this app)", "xgboost"), ("LightGBM", "lightgbm")]
 rows, vals = [], []
 for name, key in order:
     if key is None:
@@ -223,12 +223,12 @@ score = ui.hbars([{"label": "Guess 'no gap'", "v": sm["baseline_MAE_predict_zero
                   {"label": "This model", "v": sm["test_MAE"], "text": f"{sm['test_MAE']:.0f} pts", "hot": True}], scale=sm["baseline_MAE_predict_zero"])
 st.html(ui.grid("2", ui.card(tbl, "Model comparison", "Four models were compared on the same chronological split."),
                 ui.card(over + '<div class="jk"><p class="jk-muted" style="font-size:13px;margin:12px 0 22px">Train and test accuracy are close, so it is not just memorizing.</p></div>'
-                        + '<div class="jk"><div class="jk-eyebrow" style="margin:6px 0 4px">Score-gap error (lower is better)</div></div>' + score
+                        + '<div class="jk"><div class="jk-lbl" style="margin:8px 0 4px">Score-gap error (lower is better)</div></div>' + score
                         + f'<div class="jk"><p class="jk-muted" style="font-size:13px;margin-top:10px">R² = {sm["test_R2"]:.2f}. Typical miss on the score gap is about {sm["test_MAE"]:.0f} points.</p></div>',
                         "Overfitting check", "A model that aces practice but flops on new matches is useless.")))
 
 # ===================================================================== calibration + confidence
-st.html(ui.section("Trust", "Can you trust the *percentages*?",
+st.html(ui.section("Trust", "Can you trust the percentages?",
                    "A good forecaster is right about 70% of the time when it says 70%. The line below should hug the dashed diagonal."))
 conf_items = [{"label": f"{b['lo'] * 100:.0f}-{b['hi'] * 100:.0f}% sure", "v": b["acc"], "text": ui.pct(b["acc"]), "hot": b["lo"] >= 0.9} for b in stats["confidence"]]
 conf_html = ui.hbars(conf_items) + '<div class="jk"><div class="jk-stat" style="margin-top:14px"><span>Matches in each band</span><b>' + \
@@ -238,7 +238,7 @@ st.html(ui.grid("2", ui.card(ui.calib_svg(stats["calibration"]), "Calibration",
                 ui.card(conf_html, "Accuracy by confidence", "How often it was right, depending on how sure it was. More confident should mean more accurate.")))
 
 # ===================================================================== leaderboard
-st.html(ui.section("Teams", "Team *ratings*",
+st.html(ui.section("Teams", "Team ratings",
                    "Estimated scoring contribution per robot, in points above an average robot, from every official 2026 match. These are estimates inferred from alliance scores."))
 board = sorted(((k, s) for k, s in states.items() if s.n >= 15), key=lambda kv: -kv[1].rating)
 rank = {k: i + 1 for i, (k, _) in enumerate(board)}
@@ -247,10 +247,10 @@ if q.strip().isdigit() and f"frc{int(q)}" in states:
     k = f"frc{int(q)}"
     s = states[k]
     rk = f"#{rank[k]} of {len(board)} teams with 15+ matches" if k in rank else "Not ranked (needs 15+ matches)"
-    st.html('<div class="jk"><div class="jk-found jk-glass jk-in"><div class="jk-eyebrow">Team ' + str(int(q)) + '</div>'
+    st.html('<div class="jk"><div class="jk-found jk-glass jk-in"><div class="jk-lbl" style="font-size:20px">Team ' + str(int(q)) + '</div>'
             f'<div class="jk-grid4" style="margin-top:12px"><div><div class="jk-kv">{s.rating:+.0f}</div><div class="jk-kl">Est. points vs avg</div></div>'
             f'<div><div class="jk-kv">{s.n}</div><div class="jk-kl">Matches</div></div>'
-            f'<div><div class="jk-kv">{s.wins / max(s.n, 1) * 100:.0f}<em>%</em></div><div class="jk-kl">Win rate</div></div>'
+            f'<div><div class="jk-kv">{s.wins / max(s.n, 1) * 100:.0f}%</div><div class="jk-kl">Win rate</div></div>'
             f'<div><div class="jk-kv" style="font-size:22px;padding-top:8px">{rk}</div></div></div></div></div>')
 elif q.strip():
     st.html('<div class="jk"><div class="jk-warn">No official 2026 data for that team.</div></div>')

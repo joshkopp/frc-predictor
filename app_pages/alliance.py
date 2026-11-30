@@ -38,7 +38,7 @@ hero_slot.html(ui.a_hero("", 0, 0, ""))
 api_key = secret_key()
 if not api_key:
     with st.container(key="keybox"):
-        st.html('<div class="jk"><div class="jk-eyebrow">Connect</div></div>')
+        st.html('<div class="jk"><div class="jk-lbl">Connect</div></div>')
         api_key = st.text_input("The Blue Alliance API key", type="password", placeholder="Paste your TBA read key",
                                 help="Free at thebluealliance.com/account. Stays in this session only.")
     if not api_key:
@@ -48,7 +48,7 @@ if not api_key:
         st.stop()
 
 # ---------------------------------------------------------------- event + alliance controls
-st.html(ui.section("Setup", "Pick your *event*", "Choose an event, then tell it who you are and who's already taken."))
+st.html(ui.section("Setup", "Pick your event", "Choose an event, then tell it who you are and who's already taken."))
 with st.container(key="ctl"):
     e1, e2, e3 = st.columns([1, 3, 2], gap="medium")
     year = e1.number_input("Season", 1992, dt.date.today().year + 1, 2026)
@@ -110,10 +110,10 @@ if syn_fields:
     weak = fa.pretty_field(norm.idxmin())
 st.html(ui.section("You", f"Team {int(cap['team'])}", cap["name"] or ""))
 st.html(ui.a_kpis([
-    ("—" if pd.isna(cap["rank"]) else f'<em>#</em>{int(cap["rank"])}', "Event rank", cap["record"] and f'Record {cap["record"]}' or "No record yet"),
+    ("—" if pd.isna(cap["rank"]) else f'#{int(cap["rank"])}', "Event rank", cap["record"] and f'Record {cap["record"]}' or "No record yet"),
     (f'{cap["opr"]:.1f}', "OPR", "Points added per match."),
     ("—" if pd.isna(cap["avg_score"]) else f'{cap["avg_score"]:.0f}', "Avg alliance score", f'{int(cap["played"] or 0)} matches played'),
-    (f'<span style="font-size:.62em;letter-spacing:-.03em">{ui.esc(weak)}</span>', "Weakest area", "What a partner should cover."),
+    (f'<span style="font-size:.6em">{ui.esc(weak)}</span>', "Weakest area", "What a partner should cover."),
 ]))
 
 if ranked.empty:
@@ -121,13 +121,13 @@ if ranked.empty:
     st.stop()
 
 # ---------------------------------------------------------------- top 3
-st.html(ui.section("Recommendations", "Top *picks*", "Best partners right now, given who's still available."))
+st.html(ui.section("Recommendations", "Top picks", "Best partners right now, given who's still available."))
 st.html(ui.a_picks([{"pick": int(r["pick"]), "team": int(r["team"]), "name": r["name"], "score": r["pick_score"],
                      "synergy": float(r["synergy"]), "points": float(r["points_score"]), "proj": r["proj_alliance_pts"],
                      "fit": r["best_fit"]} for _, r in ranked.head(3).iterrows()]))
 
 # ---------------------------------------------------------------- full table
-st.html(ui.section("Full board", f"All {len(ranked)} available *teams*", "Sort any column. Scores are 0-100 relative to this pool."))
+st.html(ui.section("Full board", f"All {len(ranked)} available teams", "Sort any column. Scores are 0-100 relative to this pool."))
 show = ranked.reset_index(drop=True)
 show["win_rate"] = show["win_rate"] * 100
 comp_cols = [f for f in fields if f in show.columns]
@@ -166,11 +166,11 @@ with st.container(key="board"):
 
 # ---------------------------------------------------------------- compare
 if fields:
-    st.html(ui.section("Head to head", "Compare a *candidate*", "Their contribution in each scoring category next to yours."))
+    st.html(ui.section("Head to head", "Compare a candidate", "Their contribution in each scoring category next to yours."))
     with st.container(key="ctl4"):
         cand = st.selectbox("Candidate", ranked.index.tolist(), format_func=team_label.get)
         st.html(ui.a_compare([(fa.pretty_field(f), float(df.at[captain, f]), float(df.at[cand, f])) for f in fields],
                              f"You · {int(cap['team'])}", f"Candidate · {int(df.at[cand, 'team'])}"))
 
-st.html(ui.section("Method", "How the scores *work*"))
+st.html(ui.section("Method", "How the scores work"))
 st.html(ui.a_how())

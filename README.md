@@ -5,8 +5,9 @@ pre-match team history. Trained on official 2026 matches from The Blue Alliance.
 
 - Winner accuracy on held-out (latest 20%) official matches: ~77%
 - Run locally: `pip install -r requirements.txt` then `streamlit run streamlit_app.py`
-- Design: "Forecast" theme — a quiet instrument look: warm black with drifting aurora light, hairline glass panels,
-  Instrument Serif headlines with iridescent italic accents, Geist / Geist Mono type, and a CSS-only accuracy ring.
+- Design: "print" theme, built like a sports page rather than a dashboard: off-white paper, black ink, heavy
+  Archivo headlines, hard rules, flat red/blue for the alliances and no gradients or glow. The hero is just the
+  question and the model's accuracy; the full report card lives in the proof section.
   Styles live in `assets/style.css`, HTML builders in `ui.py`.
 - Live mode: the default matchup is forecast on first load, and after that any edit to a team or the playoff toggle
   re-runs the forecast automatically. Recent forecasts in the session show up as chips you can click to reopen.
