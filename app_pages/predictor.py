@@ -59,7 +59,7 @@ st.html(ui.hero(stats, meta))
 st.html(ui.kpis(stats, meta))
 
 # ===================================================================== predictor
-st.html(ui.section("Try it", "Predict a match",
+st.html(ui.section("Try it", "Predict a *match*",
                    "Enter six team numbers. The model only uses what was known about each team <b>before</b> the match."))
 KEYS = [f"r{i}" for i in range(3)] + [f"b{i}" for i in range(3)]
 # rated teams with a real track record: the pool for random matchups
@@ -76,7 +76,8 @@ def _parse(v):
 
 # first visit: fill the stations from a shared link (?red=..&blue=..) or the default matchup
 shared = False
-if "r0" not in st.session_state:
+first = "r0" not in st.session_state
+if first:
     qr, qb = _parse(st.query_params.get("red", "")), _parse(st.query_params.get("blue", ""))
     shared = bool(qr and qb)
     if (st.query_params.get("red") or st.query_params.get("blue")) and not shared:
@@ -91,6 +92,12 @@ def _random():
     for k, v in zip(KEYS, random.sample(POOL, 6)):
         st.session_state[k] = v
     st.session_state["_auto"] = True
+
+
+def _load(red_, blue_, po):
+    for k, v in zip(KEYS, list(red_) + list(blue_)):
+        st.session_state[k] = v
+    st.session_state["playoff"] = po
 
 
 def _swap():
@@ -118,11 +125,17 @@ with st.container(horizontal=True, vertical_alignment="center", key="go"):
         st.button("Swap sides", icon=":material/swap_horiz:", on_click=_swap)
     playoff = st.toggle("Playoff match", key="playoff")
 
-go = go or shared or st.session_state.pop("_auto", False)
+# live mode: once a forecast is on screen, editing a team or the playoff toggle re-runs it automatically.
+# The very first visit also forecasts the default matchup so the page never opens empty.
+cur = (tuple(int(x) for x in red), tuple(int(x) for x in blue), bool(playoff))
+prev = st.session_state.get("res")
+live = bool(prev) and prev.get("key") != cur
+go = go or shared or first or live or st.session_state.pop("_auto", False)
 if go:
     all6 = [int(x) for x in red + blue]
     if len(set(all6)) != 6:
-        st.session_state["res"] = {"error": "Each of the six teams must be different."}
+        dup = sorted({t for t in all6 if all6.count(t) > 1})
+        st.session_state["res"] = {"key": cur, "error": f"Each of the six teams must be different (team {', '.join(map(str, dup))} is in twice)."}
     else:
         unknown = [t for t in all6 if f"frc{t}" not in states]
         pool = dict(states)
@@ -144,10 +157,14 @@ if go:
             if b["lo"] <= conf < b["hi"] + 1e-9:
                 note = (f'In testing, when the model was <b>{b["lo"] * 100:.0f}-{b["hi"] * 100:.0f}% sure</b>, it picked the right winner '
                         f'<b>{b["acc"] * 100:.1f}%</b> of the time ({b["n"]:,} matches).')
-        st.session_state["res"] = {"p": p_red, "gap": gap, "rows": rows, "drivers": drivers, "note": note, "unknown": unknown}
-        # make the matchup shareable: the URL now reopens this exact prediction
-        st.query_params.from_dict({"red": ",".join(str(int(x)) for x in red), "blue": ",".join(str(int(x)) for x in blue),
-                                   **({"playoff": "1"} if playoff else {})})
+        st.session_state["res"] = {"key": cur, "p": p_red, "gap": gap, "rows": rows, "drivers": drivers, "note": note, "unknown": unknown}
+        # session history of forecasts, newest first, one entry per matchup
+        hist = [h for h in st.session_state.get("hist", []) if h["key"] != cur]
+        st.session_state["hist"] = [{"key": cur, "p": p_red}] + hist[:5]
+        # make the matchup shareable: the URL now reopens this exact prediction (not for the untouched default)
+        if not (first and not shared):
+            st.query_params.from_dict({"red": ",".join(str(int(x)) for x in red), "blue": ",".join(str(int(x)) for x in blue),
+                                       **({"playoff": "1"} if playoff else {})})
 
 res = st.session_state.get("res")
 if res:
@@ -164,14 +181,23 @@ if res:
             with st.container(key="share"):
                 st.html('<div class="jk"><div class="jk-eyebrow">Share this matchup</div></div>')
                 st.code(f"{base.rstrip('/')}/?{qs}", language=None)
+    older = [h for h in st.session_state.get("hist", []) if h["key"] != cur]
+    if older:
+        st.html('<div class="jk jk-histh"><div class="jk-eyebrow">Recent forecasts · click to reopen</div></div>')
+        with st.container(horizontal=True, key="hist"):
+            for i, h in enumerate(older):
+                (r_, b_, po) = h["key"]
+                fav = f"R {h['p'] * 100:.0f}%" if h["p"] >= .5 else f"B {(1 - h['p']) * 100:.0f}%"
+                st.button(f"{' '.join(map(str, r_))}  vs  {' '.join(map(str, b_))}  ·  {fav}{'  · playoff' if po else ''}",
+                          key=f"h{i}", on_click=_load, args=(r_, b_, po))
 
 # ===================================================================== proof: how good
 t = M["xgboost"]["test"]
-st.html(ui.section("The scoreboard", "How good is it, really?",
+st.html(ui.section("Proof", "How good is it, *really*?",
                    f"Every number here comes from the <b>latest {stats['n_test_matches']:,} official matches</b>, which the model never saw while "
                    "learning or while choosing its settings. Accuracy is how often it picks the winner; log loss and Brier score judge the quality of the probabilities (lower is better)."))
 order = [("Coin flip (reference)", None), ("Rating-gap baseline", "baseline_rating_logit"), ("Logistic regression", "logistic_all_features"),
-         ("XGBoost (used in this app)", "xgboost"), ("LightGBM", "lightgbm")]
+         ("XGBoost", "xgboost"), ("LightGBM", "lightgbm")]
 rows, vals = [], []
 for name, key in order:
     if key is None:
@@ -202,7 +228,7 @@ st.html(ui.grid("2", ui.card(tbl, "Model comparison", "Four models were compared
                         "Overfitting check", "A model that aces practice but flops on new matches is useless.")))
 
 # ===================================================================== calibration + confidence
-st.html(ui.section("Trust", "Can you trust the percentages?",
+st.html(ui.section("Trust", "Can you trust the *percentages*?",
                    "A good forecaster is right about 70% of the time when it says 70%. The line below should hug the dashed diagonal."))
 conf_items = [{"label": f"{b['lo'] * 100:.0f}-{b['hi'] * 100:.0f}% sure", "v": b["acc"], "text": ui.pct(b["acc"]), "hot": b["lo"] >= 0.9} for b in stats["confidence"]]
 conf_html = ui.hbars(conf_items) + '<div class="jk"><div class="jk-stat" style="margin-top:14px"><span>Matches in each band</span><b>' + \
@@ -212,7 +238,7 @@ st.html(ui.grid("2", ui.card(ui.calib_svg(stats["calibration"]), "Calibration",
                 ui.card(conf_html, "Accuracy by confidence", "How often it was right, depending on how sure it was. More confident should mean more accurate.")))
 
 # ===================================================================== leaderboard
-st.html(ui.section("Teams", "Team ratings",
+st.html(ui.section("Teams", "Team *ratings*",
                    "Estimated scoring contribution per robot, in points above an average robot, from every official 2026 match. These are estimates inferred from alliance scores."))
 board = sorted(((k, s) for k, s in states.items() if s.n >= 15), key=lambda kv: -kv[1].rating)
 rank = {k: i + 1 for i, (k, _) in enumerate(board)}

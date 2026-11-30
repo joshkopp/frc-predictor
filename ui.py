@@ -1,6 +1,7 @@
 """HTML builders for the themed page. Everything returns an HTML string for st.html()."""
 import base64 as _b64
 import html as _h
+import re
 
 # JK monogram from joshkoppanalil.com. st.html strips inline <svg>, so it ships as a data URI.
 _LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17181e"/><stop offset=".6" stop-color="#08080a"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#t)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".08"/><g transform="translate(32 32) scale(.86) translate(-34 -32)"><path fill="#3a6dff" d="M23 10h8.5v30.5c0 8-5 13.5-13 13.5H10v-8.5h8c3.3 0 5-1.7 5-5z"/><path fill="none" stroke="#f3f4f6" stroke-width="2.4" stroke-linejoin="round" d="M28 10H36.5V34L48 10H57.5L43.92 36.31L58 54H48L36.5 39.52V54H28Z"/></g></svg>'
@@ -41,38 +42,26 @@ def count(n, suffix=""):
 
 
 # ------------------------------------------------------------------ page chrome
+def rich(text):
+    """Escape text, then turn *word* into an italic accent."""
+    return re.sub(r"\*(.+?)\*", r"<em>\1</em>", esc(text))
+
+
 def brand():
     return ('<div class="jk"><a class="jk-brand" href="https://joshkoppanalil.com" target="_blank">'
-            f'<img src="{LOGO}" alt="JK"><em>FRC <i>/</i> Toolkit</em></a></div>')
+            f'<img src="{LOGO}" alt="JK"><span class="wm">FRC <i>Forecast</i></span></a></div>')
 
 
 def ext_link():
     return '<div class="jk jk-extw"><a class="jk-pill" href="https://joshkoppanalil.com" target="_blank">joshkoppanalil.com ↗</a></div>'
 
 
-def scoreboard(left, right, match_label):
-    """Broadcast-style scoreboard: red plate | live match clock | blue plate. left/right: (title, caption, number)."""
-    def side(cls, s):
-        return (f'<div class="sb-side {cls}"><div class="sb-lbl"><b>{esc(s[0])}</b>{esc(s[1])}</div>'
-                f'<div class="sb-num">{count(s[2])}</div></div>')
-    return ('<div class="jk-board" role="img" aria-label="Scoreboard">' + side("r", left) +
-            '<div class="sb-mid"><div class="sb-phase"><span class="tele">TELEOP</span><span class="end">ENDGAME</span></div>'
-            '<div class="sb-clock" aria-hidden="true"><span class="m"></span><span class="c">:</span><span class="s"></span></div>'
-            f'<div class="sb-match">{esc(match_label)}</div></div>' + side("b", right) + '</div>')
-
-
-def segments(frac, n=20):
-    """LED meter: n skewed segments, lit up to frac (the last one partially)."""
-    out = []
-    for i in range(n):
-        f = max(0.0, min(1.0, frac * n - i))
-        if f >= 1:
-            out.append(f'<i class="on" style="--i:{i}"></i>')
-        elif f > 0:
-            out.append(f'<i class="half" style="--f:{f * 100:.0f}%"></i>')
-        else:
-            out.append("<i></i>")
-    return '<div class="jk-seg">' + "".join(out) + "</div>"
+def orb(value, label):
+    """Accuracy ring: a conic arc that sweeps to `value` (0..1), ticks inside, the number in the middle."""
+    whole, dec = f"{value * 100:.1f}".split(".")
+    return (f'<div class="jk-orb" style="--to:{value * 100:.2f}" role="img" aria-label="{esc(label)}: {whole}.{dec}%">'
+            f'<span class="tk"></span><div class="in"><div class="v">{count(int(whole))}<small>.{dec}%</small></div>'
+            f'<div class="l">{esc(label)}</div></div></div>')
 
 
 def hero(stats, meta):
@@ -80,34 +69,30 @@ def hero(stats, meta):
     acc = m["xgboost"]["test"]["accuracy"]
     base = m["baseline_rating_logit"]["test"]["accuracy"]
     n_test = stats["n_test_matches"]
-    whole, dec = f"{acc * 100:.1f}".split(".")
     bars = hbars([{"label": "Coin flip", "v": 0.5, "text": "50.0%", "dim": True},
-                  {"label": "Simple baseline", "v": base, "text": pct(base), "dim": True},
+                  {"label": "Rating baseline", "v": base, "text": pct(base), "dim": True},
                   {"label": "This model", "v": acc, "text": pct(acc), "hot": True}], scale=1.0)
-    board = scoreboard(("Red", "official matches", meta["official_matches"]), ("Blue", "teams rated", meta["n_teams"]),
-                       f"FRC 2026 · REBUILT · thru {meta['data_through']}")
+    ll, bll = m["xgboost"]["test"]["log_loss"], m["baseline_rating_logit"]["test"]["log_loss"]
+    strip = "".join(f'<div><b>{v}</b>{esc(l)}</div>' for v, l in (
+        (f'{meta["official_matches"]:,}', "official matches"), (f'{meta["n_teams"]:,}', "teams rated"),
+        (f"{n_test:,}", "held-out test matches"), (esc(meta["data_through"]), "data through")))
     return (
-        '<div class="jk"><section class="jk-hero">' + board +
-        '<div class="jk-herog"><div>'
-        '<div class="jk-in" style="--d:.15"><span class="jk-live"><i class="jk-dot"></i>Match predictor · live model</span></div>'
-        f'<h1>{title_words("Who wins the match?")}</h1>'
-        '<p class="intro jk-in" style="--d:.55">Put six teams on the field. The model calls the winner, the margin, and why.</p>'
-        f'<p class="jk-meta jk-in" style="--d:.7"><span>tested on <b>{n_test:,}</b> matches it never saw</span></p></div>'
-        '<div class="jk-led jk-glass jk-in" style="--d:.35">'
-        f'<div class="jk-ledv">{count(int(whole))}<small>.{dec}%</small></div>'
-        '<div class="jk-ledl">Winner accuracy · unseen matches</div>' + segments(acc) + bars +
-        f'<div class="jk-ledl" style="margin-top:10px;text-transform:none;letter-spacing:0">Picks the winner about as often as the baseline, but its percentages are '
-        f'more honest: log loss {m["xgboost"]["test"]["log_loss"]:.2f} vs {m["baseline_rating_logit"]["test"]["log_loss"]:.2f} (lower is better).</div>' +
-        '</div></div></section></div>')
+        '<div class="jk"><section class="jk-hero"><div class="jk-herog"><div>'
+        '<div class="jk-in" style="--d:.1"><span class="jk-live"><i class="jk-dot"></i>2026 season · REBUILT · live model</span></div>'
+        f'<h1>{title_words("Who *wins* the match?")}</h1>'
+        '<p class="intro jk-in" style="--d:.55">Put six teams on the field. The model calls the winner, the margin, and the reasons, '
+        'using only what was known before the match.</p></div>'
+        '<div class="jk-orbw jk-glass jk-in" style="--d:.3">' + orb(acc, "Winner accuracy") + bars +
+        f'<div class="jk-orbn">About as accurate as the baseline, but its percentages are far more honest: '
+        f'log loss <b>{ll:.2f}</b> vs <b>{bll:.2f}</b> (lower is better).</div></div>'
+        f'</div><div class="jk-strip jk-in" style="--d:.8">{strip}</div></section></div>')
 
 
 def title_words(text):
-    """Headline whose words blur-rise in one by one; the accent dot sits on the last word."""
-    ws = text.split()
+    """Headline whose words blur-rise in one by one. *word* renders as an italic accent."""
     out = []
-    for i, w in enumerate(ws):
-        dot = '<span class="hd"></span>' if i == len(ws) - 1 else ""
-        out.append(f'<span class="w" style="--d:{.15 + i * .09:.2f}">{esc(w)}{dot}</span>')
+    for i, w in enumerate(text.split()):
+        out.append(f'<span class="w" style="--d:{.15 + i * .09:.2f}">{rich(w)}</span>')
     return " ".join(out)
 
 
@@ -128,12 +113,12 @@ def kpis(stats, meta):
 
 def section(eyebrow, title, text=""):
     p = f"<p>{text}</p>" if text else ""
-    return f'<div class="jk jk-sec jk-rv"><div class="jk-sech"><div class="jk-eyebrow">{esc(eyebrow)}</div><h2>{esc(title)}</h2>{p}</div></div>'
+    return f'<div class="jk jk-sec jk-rv"><div class="jk-sech"><div class="jk-eyebrow">{esc(eyebrow)}</div><h2>{rich(title)}</h2>{p}</div></div>'
 
 
 def alliance_head(side):
     cls = "red" if side == "Red" else "blue"
-    return f'<div class="jk"><div class="jk-ahead {cls}"><b>{side} alliance</b><span>Driver stations 1-3</span></div></div>'
+    return f'<div class="jk"><div class="jk-ahead {cls}"><b>{side} alliance</b><span>3 stations</span></div></div>'
 
 
 # ------------------------------------------------------------------ charts
@@ -169,13 +154,15 @@ def calib_svg(cal):
     pts = [(X(c["pred"]), Y(c["actual"])) for c in cal]
     path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts)
     dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" style="animation-delay:{i * 0.14 + 0.5:.2f}s"/>' for i, (x, y) in enumerate(pts))
-    css = ("text{font:10px Martian Mono,ui-monospace,monospace;fill:#858a96}.grid{stroke:rgba(255,255,255,.08);stroke-width:1}"
-           ".diag{stroke:rgba(255,255,255,.35);stroke-width:1.5;stroke-dasharray:5 5;fill:none}"
-           ".ln{fill:none;stroke:#ffb020;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;"
+    css = ("text{font:10px Geist Mono,ui-monospace,monospace;fill:#8b8b96}.grid{stroke:rgba(255,255,255,.08);stroke-width:1}"
+           ".diag{stroke:rgba(255,255,255,.28);stroke-width:1.5;stroke-dasharray:5 5;fill:none}"
+           ".ln{fill:none;stroke:url(#g);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;"
            "animation:d 2s cubic-bezier(.3,.7,.3,1) .3s forwards}"
-           "circle{fill:#07080c;stroke:#ffb020;stroke-width:2.5;transform-box:fill-box;transform-origin:center;animation:p .5s cubic-bezier(.3,1.7,.5,1) both}"
+           "circle{fill:#0b0b0f;stroke:#c9b8ff;stroke-width:2.5;transform-box:fill-box;transform-origin:center;animation:p .5s cubic-bezier(.3,1.7,.5,1) both}"
            "@keyframes d{to{stroke-dashoffset:0}}@keyframes p{from{transform:scale(0)}}")
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {P + W + 14} {P + W + 36}"><style>{css}</style>{g}'
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {P + W + 14} {P + W + 36}"><style>{css}</style>'
+           '<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#c9b8ff"/><stop offset=".55" stop-color="#8fd8ff"/><stop offset="1" stop-color="#d8ffc4"/></linearGradient></defs>'
+           f'{g}'
            f'<line class="diag" x1="{X(0)}" y1="{Y(0)}" x2="{X(1)}" y2="{Y(1)}"/><path class="ln" pathLength="1" d="{path}"/>{dots}'
            f'<text x="{P + W / 2}" y="{P + W + 32}" text-anchor="middle">Predicted win probability</text>'
            f'<text transform="translate(12 {P + W / 2}) rotate(-90)" text-anchor="middle">Actual win rate</text></svg>')
@@ -195,7 +182,7 @@ def table(headers, rows, used=None, best=None):
 
 
 def card(inner, title="", sub=""):
-    t = f"<h3>{esc(title)}</h3>" if title else ""
+    t = f"<h3>{rich(title)}</h3>" if title else ""
     s = f'<p class="sub">{sub}</p>' if sub else ""
     return f'<div class="jk-card jk-glass jk-hover">{t}{s}{inner}</div>'
 
@@ -227,17 +214,18 @@ def result(p_red, gap, sd, rows, drivers, conf_note, unknown):
     note = f'<div class="jk-note">{conf_note}</div>' if conf_note else ""
     w = "r" if pr >= 50 else "b"
     wp = max(pr, 100 - pr)
-    who = ("Red" if w == "r" else "Blue") + " alliance"
-    call = "Too close to call · leaning" if wp < 55 else "Predicted winner"
-    banner = (f'<div class="jk-win {w}"><div><span class="k">{call}</span><b>{who}</b></div>'
+    side = "Red" if w == "r" else "Blue"
+    call = "Forecast · too close to call" if wp < 55 else "Forecast"
+    verb = "leans" if wp < 55 else "favored" if wp < 75 else "strongly favored"
+    banner = (f'<div class="jk-win {w}"><div><span class="k">{call}</span><b><em>{side}</em> alliance {verb}</b></div>'
               f'<div class="p">{wp:.0f}<small>%</small></div></div>')
     return (
         '<div class="jk"><div class="jk-res jk-glass jk-in">' + banner + '<div class="jk-resb">' + warn +
         '<div class="jk-eyebrow">Win probability</div>'
         f'<div class="jk-vs"><i class="r" style="--w:{pr:.1f}%">Red {pr:.0f}%</i><i class="b">Blue {100 - pr:.0f}%</i></div>'
-        '<div class="jk-vsl"><span>Red alliance</span><span>Blue alliance</span></div>'
-        f'<div class="jk-tiles"><div class="jk-tile"><div class="v">{pr:.0f}%</div><div class="l">Red win chance</div></div>'
-        f'<div class="jk-tile"><div class="v">{100 - pr:.0f}%</div><div class="l">Blue win chance</div></div>'
+        f'<div class="jk-vsl"><span>Red · <b>{pr:.0f}%</b></span><span><b>{100 - pr:.0f}%</b> · Blue</span></div>'
+        f'<div class="jk-tiles"><div class="jk-tile"><div class="v" style="color:var(--red)">{pr:.0f}%</div><div class="l">Red win chance</div></div>'
+        f'<div class="jk-tile"><div class="v" style="color:var(--blue)">{100 - pr:.0f}%</div><div class="l">Blue win chance</div></div>'
         f'<div class="jk-tile"><div class="v">{gap:+.0f}</div><div class="l">Score gap (Red − Blue)</div>'
         f'<div class="s">Rough range {gap - 1.28 * sd:+.0f} to {gap + 1.28 * sd:+.0f}; about 80% of past errors were this small. Not a guarantee.</div></div></div>'
         + note +
@@ -245,7 +233,7 @@ def result(p_red, gap, sd, rows, drivers, conf_note, unknown):
         '<th>Team</th><th>Matches</th><th>Est. points vs avg robot</th><th>Est. hub auto</th><th>Est. hub teleop</th><th>Measured endgame tower pts</th></tr></thead>'
         f'<tbody>{tr}</tbody></table></div>'
         '<p class="jk-muted" style="font-size:12.5px;margin:10px 0 22px">Estimates are inferred from alliance scores, not measured. Only the endgame tower column comes from per-robot data.</p>'
-        '<div class="jk-eyebrow" style="margin-bottom:6px">What drove this prediction</div>'
+        '<div class="jk-eyebrow" style="margin-bottom:10px">What drove this prediction</div>'
         f'<div class="jk-why">{why}</div>'
         '<p class="jk-muted" style="font-size:12.5px;margin-top:12px">This shows what the model leaned on. It is not proof of what causes wins.</p>'
         '</div></div></div>')
@@ -262,8 +250,8 @@ def a_hero(event_name, n_teams, n_played, captain_label):
             f'<span><b>{n_played}</b> matches played</span>') if event_name else ""
     return (
         '<div class="jk"><section class="jk-hero jk-hero-a"><div>'
-        '<div class="jk-in" style="--d:.05"><span class="jk-live"><i class="jk-dot"></i>FRC · Alliance selection</span></div>'
-        f'<h1>{title_words("Who should you pick?")}</h1>'
+        '<div class="jk-in" style="--d:.05"><span class="jk-live"><i class="jk-dot"></i>Alliance selection · live from TBA</span></div>'
+        f'<h1>{title_words("Who should you *pick*?")}</h1>'
         '<p class="intro jk-in" style="--d:.55">Ranks every team at an event as your partner, by raw points and by how well they cover your weak spots.</p>'
         f'<p class="jk-meta jk-in" style="--d:.7">{meta}</p></div></section></div>')
 
