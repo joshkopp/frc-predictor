@@ -1,10 +1,10 @@
-"""HTML builders for the "print" themed page. Everything returns an HTML string for st.html()."""
+"""HTML builders for the white note-detector themed page. Everything returns an HTML string for st.html()."""
 import base64 as _b64
 import html as _h
 import re
 
 # JK monogram from joshkoppanalil.com. st.html strips inline <svg>, so it ships as a data URI.
-_LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#131313"/><g transform="translate(32 32) scale(.86) translate(-34 -32)"><path fill="#3a6dff" d="M23 10h8.5v30.5c0 8-5 13.5-13 13.5H10v-8.5h8c3.3 0 5-1.7 5-5z"/><path fill="none" stroke="#f3f4f6" stroke-width="2.4" stroke-linejoin="round" d="M28 10H36.5V34L48 10H57.5L43.92 36.31L58 54H48L36.5 39.52V54H28Z"/></g></svg>'
+_LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="translate(32 32) scale(1.08) translate(-34 -32)"><path fill="#3a6dff" d="M23 10h8.5v30.5c0 8-5 13.5-13 13.5H10v-8.5h8c3.3 0 5-1.7 5-5z"/><path fill="none" stroke="#111318" stroke-width="3.2" stroke-linejoin="round" d="M28 10H36.5V34L48 10H57.5L43.92 36.31L58 54H48L36.5 39.52V54H28Z"/></g></svg>'
 LOGO = "data:image/svg+xml;base64," + _b64.b64encode(_LOGO_SVG.encode()).decode()
 
 NAMES = {
@@ -44,11 +44,11 @@ def rich(text):
 
 def brand():
     return ('<div class="jk"><a class="jk-brand" href="https://joshkoppanalil.com" target="_blank">'
-            f'<img src="{LOGO}" alt="JK"><span class="wm">Match Forecast</span></a></div>')
+            f'<img src="{LOGO}" alt="JK"><span class="wm">JOSH<b>/</b>K</span></a></div>')
 
 
 def ext_link():
-    return '<div class="jk jk-extw"><a class="jk-pill" href="https://joshkoppanalil.com" target="_blank">joshkoppanalil.com</a></div>'
+    return '<div class="jk jk-extw"><a class="jk-pill" href="https://joshkoppanalil.com/allproj/" target="_blank">All projects</a></div>'
 
 
 def hero(stats, meta):
@@ -56,17 +56,13 @@ def hero(stats, meta):
     n_test = stats["n_test_matches"]
     return (
         '<div class="jk"><section class="jk-hero">'
-        '<h1>Who wins<br>the match?</h1>'
-        '<p class="lede">Put six teams on the field and the model calls the winner, the margin, and why. '
-        'Tested on the newest matches of the 2026 season, it picked the right winner</p>'
-        f'<span class="jk-big"><span>{acc * 100:.1f}%</span></span>'
-        f'<p class="after">of the time, across {n_test:,} matches it had never seen.</p>'
+        '<h1>Match predictor</h1>'
+        f'<div class="jk-score"><strong>{acc * 100:.1f}%</strong><span>winners called right on {n_test:,} matches it never saw</span></div>'
         '</section></div>')
 
 
 def section(eyebrow, title, text=""):
-    p = f"<p>{text}</p>" if text else "<p></p>"
-    return f'<div class="jk jk-sec jk-rv"><div class="jk-sech"><h2>{rich(title)}</h2>{p}</div></div>'
+    return f'<div class="jk jk-sec jk-rv"><div class="jk-sech"><h2>{rich(title)}</h2></div></div>'
 
 
 def facts(stats, meta):
@@ -88,7 +84,7 @@ def facts(stats, meta):
 
 def alliance_head(side):
     cls = "red" if side == "Red" else "blue"
-    return f'<div class="jk"><div class="jk-ahead {cls}"><b>{side}</b><span>three robots</span></div></div>'
+    return f'<div class="jk"><div class="jk-ahead {cls}"><b>{side}</b></div></div>'
 
 
 def label_html(text):
@@ -127,9 +123,9 @@ def calib_svg(cal):
     pts = [(X(c["pred"]), Y(c["actual"])) for c in cal]
     path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts)
     dots = "".join(f'<rect x="{x - 4:.1f}" y="{y - 4:.1f}" width="8" height="8"/>' for x, y in pts)
-    css = ("text{font:12px Archivo,Arial,sans-serif;fill:#6f6b62}.grid{stroke:rgba(19,19,19,.12);stroke-width:1}"
-           ".diag{stroke:#d2302a;stroke-width:1.5;stroke-dasharray:6 5;fill:none}"
-           ".ln{fill:none;stroke:#131313;stroke-width:2.5;stroke-linejoin:round}rect{fill:#131313}")
+    css = ("text{font:12px Arial,Helvetica,sans-serif;fill:#5f6470}.grid{stroke:rgba(0,0,0,.08);stroke-width:1}"
+           ".diag{stroke:#e09400;stroke-width:1.5;stroke-dasharray:6 5;fill:none}"
+           ".ln{fill:none;stroke:#3a6dff;stroke-width:2.5;stroke-linejoin:round}rect{fill:#3a6dff}")
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {P + W + 16} {P + W + 40}"><style>{css}</style>{g}'
            f'<line class="diag" x1="{X(0)}" y1="{Y(0)}" x2="{X(1)}" y2="{Y(1)}"/><path class="ln" d="{path}"/>{dots}'
            f'<text x="{P + W / 2}" y="{P + W + 36}" text-anchor="middle">Predicted win probability</text>'
@@ -151,8 +147,7 @@ def table(headers, rows, used=None, best=None):
 
 def card(inner, title="", sub=""):
     t = f"<h3>{rich(title)}</h3>" if title else ""
-    s = f'<p class="sub">{sub}</p>' if sub else ""
-    return f'<div class="jk-card jk-glass">{t}{s}{inner}</div>'
+    return f'<div class="jk-card jk-glass">{t}{inner}</div>'
 
 
 def grid(cols, *cards):
@@ -185,7 +180,7 @@ def result(p_red, gap, sd, rows, drivers, conf_note, unknown):
     side = "Red" if w == "r" else "Blue"
     head = f"{side} leans" if wp < 55 else f"{side} wins" if wp >= 75 else f"{side} favored"
     sub = "Too close to call. The model only leans one way." if wp < 55 else "The model's call for this matchup."
-    banner = (f'<div class="jk-win {w}"><div><span class="k">{sub}</span><b>{head}</b></div>'
+    banner = (f'<div class="jk-win {w}"><div><b>{head}</b></div>'
               f'<div class="p">{wp:.0f}%<span>chance {side} wins</span></div></div>')
     return (
         '<div class="jk"><div class="jk-res jk-in">' + banner + '<div class="jk-resb">' + warn +
@@ -214,11 +209,7 @@ def footer():
 # ------------------------------------------------------------------ alliance recommender
 def a_hero(event_name, n_teams, n_played, captain_label):
     where = (f'<p class="fine">{esc(event_name)} · {n_teams} teams · {n_played} matches played</p>') if event_name else ""
-    return (
-        '<div class="jk"><section class="jk-hero jk-hero-a">'
-        '<h1>Who should<br>you pick?</h1>'
-        '<p class="lede">Every team at an event, ranked as your alliance partner: by raw points, and by how well they cover what you are weak at.</p>'
-        f'{where}</section></div>')
+    return f'<div class="jk"><section class="jk-hero jk-hero-a"><h1>Alliance recommender</h1>{where}</section></div>'
 
 
 def a_kpis(cards):
